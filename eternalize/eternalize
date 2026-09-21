@@ -133,25 +133,44 @@ case "${-}" in
         #before the format changed, and is the command entire. Trailing blanks
         #and repeated spaces are folded so that "git status" and "git status "
         #stop counting as two different commands - on the real file that alone
-        #merged 53 pairs
+        #merged 53 pairs.
+        #
+        #With an argument only the commands that begin with it, literally, are
+        #kept. It travels through the environment because awk -v would expand
+        #the backslashes in it, and it is folded the same way the commands are.
+        #
+        #One exception to the ranking: the most recent match goes first, above
+        #any score. Ctrl-R and then "cp" is nearly always after the cp you ran
+        #a moment ago, one Up away, and frecency alone can bury it under an
+        #older cp you run more often; below that first line the ranking holds
         [ -r "${ETERNALIZE_PATH}" ] || return 0
-        awk -F'\t' -v half="${ETERNALIZE_HALFLIFE:-500}" '
-            { if (NF >= 3) { r = substr($0, index($0, "\t") + 1)
-                             c = substr(r, index(r, "\t") + 1) }
-              else           c = $0
-              gsub(/^[ \t]+|[ \t]+$/, "", c); gsub(/  +/, " ", c)
-              if (c == "") next
-              n[c]++; last[c] = NR }
-            END { if (half <= 0) half = 1
-                  for (c in n)
-                      printf "%.6f\t%s\n", n[c] * exp(-log(2) * (NR - last[c]) / half), c }
-        ' "${ETERNALIZE_PATH}" | sort -rn | cut -f2-
+        _eternalize_list__prefix="${1}" awk -F'\t' \
+            -v half="${ETERNALIZE_HALFLIFE:-500}" "${_eternalize__rank}" \
+            "${ETERNALIZE_PATH}" | sort -rn | cut -f2-
     }
+
+    #the ranking lives in a variable and not inside _eternalize_list because
+    #fzf re-runs it on every keystroke from a shell of its own, which can see
+    #the environment but not this shell's functions
+    _eternalize__rank='
+        BEGIN { pre = ENVIRON["_eternalize_list__prefix"]
+                sub(/^[ \t]+/, "", pre); gsub(/  +/, " ", pre) }
+        { if (NF >= 3) { r = substr($0, index($0, "\t") + 1)
+                         c = substr(r, index(r, "\t") + 1) }
+          else           c = $0
+          gsub(/^[ \t]+|[ \t]+$/, "", c); gsub(/  +/, " ", c)
+          if (c == "") next
+          if (pre != "" && index(c, pre) != 1) next
+          n[c]++; last[c] = NR; newest = c }
+        END { if (half <= 0) half = 1
+              for (c in n)
+                  printf "%.6f\t%s\n", (c == newest) ? NR + 1 :
+                      n[c] * exp(-log(2) * (NR - last[c]) / half), c }'
 
     _eternalize_search()
     {   #the pick lands in the edit buffer instead of running: that is what
-        #READLINE_LINE buys, and only 'bind -x' can write it. The file is read
-        #newest first and deduplicated, filtered by whatever is already typed
+        #READLINE_LINE buys, and only 'bind -x' can write it. The list comes
+        #ranked from _eternalize_list, narrowed to what is already typed
         [ -r "${ETERNALIZE_PATH}" ] || return 0
 
         if command -v fzf >/dev/null 2>&1; then
@@ -188,16 +207,26 @@ case "${-}" in
             #at the first keystroke. --sync because the list opens already
             #filtered by whatever you had typed, and a key pressed before that
             #settles would find nothing to label
-            #--no-sort keeps the order it is given, which is now the ranking
-            _eternalize_search__pick="$(_eternalize_list |
-                fzf --no-sort --cycle --sync --height="40%" --prompt="eternalize> " \
+            #--no-sort keeps the order it is given, which is now the ranking.
+            #The query is a prefix, the way readline's own history search reads
+            #it, so fzf does no matching of its own (--disabled): every change
+            #to the query re-runs the ranking with it, and {q} arrives already
+            #quoted. Left to fzf the query was split at every space and each
+            #piece matched fuzzily anywhere in the line - "cp -v" found the c
+            #and p of "scratchpad" - with ! | ' ^ $ read as operators
+            _eternalize_search__pick="$(_eternalize_list "${READLINE_LINE}" |
+                ETERNALIZE_PATH="${ETERNALIZE_PATH}" \
+                ETERNALIZE_HALFLIFE="${ETERNALIZE_HALFLIFE:-500}" \
+                _eternalize__rank="${_eternalize__rank}" \
+                fzf --no-sort --disabled --cycle --sync --height="40%" --prompt="eternalize> " \
                     --header="${ETERNALIZE_FZF_JUMP}: number the screen, then pick" \
                     --query="${READLINE_LINE}" \
+                    --bind='change:reload:_eternalize_list__prefix={q} awk -F"\t" -v half="${ETERNALIZE_HALFLIFE}" "${_eternalize__rank}" "${ETERNALIZE_PATH}" | sort -rn | cut -f2-' \
                     --jump-labels="123456789abcdefghijklmnopqrstuvwxyz" \
                     --bind="${ETERNALIZE_FZF_JUMP}:jump-accept" ${ETERNALIZE_FZF_OPTS})"
         else
-            _eternalize_search__menu="$(_eternalize_list |
-                grep -i -F -e "${READLINE_LINE}" | head -15 | nl -ba -w2 -s" ")"
+            _eternalize_search__menu="$(_eternalize_list "${READLINE_LINE}" |
+                head -15 | nl -ba -w2 -s" ")"
             [ -n "${_eternalize_search__menu}" ] || return 0
             printf "\n%s\n%s" "${_eternalize_search__menu}" "eternalize# " > /dev/tty
             read -r _eternalize_search__n < /dev/tty
