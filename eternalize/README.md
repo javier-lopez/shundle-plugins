@@ -73,7 +73,8 @@ readline's own `Ctrl-R` keeps working until you say otherwise:
 command every session ever ran. The pick lands in the edit buffer, cursor at
 the end, for you to edit or run — `bind -x` is what allows that, by letting the
 function write `READLINE_LINE`. With [fzf](https://github.com/junegunn/fzf)
-installed it is a fuzzy finder seeded with whatever you had typed; without it,
+installed it is a finder seeded with whatever you had typed, which it matches
+literally anywhere in the command, as readline's own `Ctrl-R` does; without it,
 a numbered menu of the 15 most recent unique matches. Bash only.
 
 **ETERNALIZE_FZF_JUMP**

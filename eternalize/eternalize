@@ -135,16 +135,19 @@ case "${-}" in
         #stop counting as two different commands - on the real file that alone
         #merged 53 pairs.
         #
-        #With an argument only the commands that begin with it, literally, are
-        #kept. It travels through the environment because awk -v would expand
-        #the backslashes in it, and it is folded the same way the commands are.
+        #With an argument only the commands that contain it, literally and
+        #anywhere, are kept: that is how readline's own Ctrl-R reads what you
+        #type. Begins-with is the Up-arrow search, and holding Ctrl-R to it
+        #made "kasm" find nothing in "ssh kasm-user@...". It travels through
+        #the environment because awk -v would expand the backslashes in it,
+        #and it is folded the same way the commands are.
         #
         #One exception to the ranking: the most recent match goes first, above
         #any score. Ctrl-R and then "cp" is nearly always after the cp you ran
         #a moment ago, one Up away, and frecency alone can bury it under an
         #older cp you run more often; below that first line the ranking holds
         [ -r "${ETERNALIZE_PATH}" ] || return 0
-        _eternalize_list__prefix="${1}" awk -F'\t' \
+        _eternalize_list__query="${1}" awk -F'\t' \
             -v half="${ETERNALIZE_HALFLIFE:-500}" "${_eternalize__rank}" \
             "${ETERNALIZE_PATH}" | sort -rn | cut -f2-
     }
@@ -153,14 +156,14 @@ case "${-}" in
     #fzf re-runs it on every keystroke from a shell of its own, which can see
     #the environment but not this shell's functions
     _eternalize__rank='
-        BEGIN { pre = ENVIRON["_eternalize_list__prefix"]
+        BEGIN { pre = ENVIRON["_eternalize_list__query"]
                 sub(/^[ \t]+/, "", pre); gsub(/  +/, " ", pre) }
         { if (NF >= 3) { r = substr($0, index($0, "\t") + 1)
                          c = substr(r, index(r, "\t") + 1) }
           else           c = $0
           gsub(/^[ \t]+|[ \t]+$/, "", c); gsub(/  +/, " ", c)
           if (c == "") next
-          if (pre != "" && index(c, pre) != 1) next
+          if (pre != "" && index(c, pre) == 0) next
           n[c]++; last[c] = NR; newest = c }
         END { if (half <= 0) half = 1
               for (c in n)
@@ -208,8 +211,8 @@ case "${-}" in
             #filtered by whatever you had typed, and a key pressed before that
             #settles would find nothing to label
             #--no-sort keeps the order it is given, which is now the ranking.
-            #The query is a prefix, the way readline's own history search reads
-            #it, so fzf does no matching of its own (--disabled): every change
+            #The query is a literal substring, the way readline's own Ctrl-R
+            #reads it, so fzf does no matching of its own (--disabled): every change
             #to the query re-runs the ranking with it, and {q} arrives already
             #quoted. Left to fzf the query was split at every space and each
             #piece matched fuzzily anywhere in the line - "cp -v" found the c
@@ -221,7 +224,7 @@ case "${-}" in
                 fzf --no-sort --disabled --cycle --sync --height="40%" --prompt="eternalize> " \
                     --header="${ETERNALIZE_FZF_JUMP}: number the screen, then pick" \
                     --query="${READLINE_LINE}" \
-                    --bind='change:reload:_eternalize_list__prefix={q} awk -F"\t" -v half="${ETERNALIZE_HALFLIFE}" "${_eternalize__rank}" "${ETERNALIZE_PATH}" | sort -rn | cut -f2-' \
+                    --bind='change:reload:_eternalize_list__query={q} awk -F"\t" -v half="${ETERNALIZE_HALFLIFE}" "${_eternalize__rank}" "${ETERNALIZE_PATH}" | sort -rn | cut -f2-' \
                     --jump-labels="123456789abcdefghijklmnopqrstuvwxyz" \
                     --bind="${ETERNALIZE_FZF_JUMP}:jump-accept" ${ETERNALIZE_FZF_OPTS})"
         else
