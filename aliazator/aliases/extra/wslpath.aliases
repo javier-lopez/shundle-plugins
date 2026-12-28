@@ -1,0 +1,13 @@
+#wslpath
+#
+#Windows programs called from WSL. The file is named after wslpath, which only
+#WSL has, so "installed" mode turns it on there and nowhere else. It cannot be
+#named after the program it runs: mpv.exe lives under /mnt/<drive>, and command
+#lookups skip those directories.
+#
+#sox has a play command too: with sox installed this alias is dropped unless
+#ALIAZATOR_OVERRIDE names play.
+#
+#mpv.exe must be on the PATH. Only what exists is translated to a Windows path,
+#so options and urls reach mpv as they were written.
+alias play='_play() { for _play_arg in "${@}"; do shift; [ -e "${_play_arg}" ] && _play_arg="$(wslpath -w "${_play_arg}")"; set -- "${@}" "${_play_arg}"; done; unset _play_arg; mpv.exe "${@}"; }; _play'

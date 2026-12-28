@@ -116,6 +116,18 @@ To let an alias hide a command on purpose, list its name in `ALIAZATOR_OVERRIDE`
 An alias only exists in the interactive shell, so scripts and `make` keep
 running the real command.
 
+### Windows programs from WSL
+
+The `wslpath` set holds aliases that run Windows programs from WSL. `installed`
+loads it only there, because no other system has a `wslpath` command.
+
+   ```
+   $ play "a song.ogg" other.flac   #in the Windows mpv, mpv.exe must be in PATH
+   ```
+
+`sox` provides a `play` command, so with `sox` installed the alias is skipped
+unless `ALIAZATOR_OVERRIDE` names it.
+
 ### Which aliases are used
 
 `aliazator stats` counts aliases in the shell history (`ETERNALIZE_PATH` when
